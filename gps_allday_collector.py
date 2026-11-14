@@ -20,8 +20,14 @@ Runs indefinitely; the scheduled task re-launches it if it stops (multiple insta
 Keeps the PC from idle-sleeping while it runs (SetThreadExecutionState); pass --allow-sleep to disable.
 
 USAGE:  python gps_allday_collector.py [--routes 1,52] [--poll 20] [--allow-sleep] [--once]
+
+Amendment B4 (dated bug fix, drafted 2026-11-13; council 2026-11-06 item B4, 6-0): `timeout=10` bounds each socket wait,
+not a request's total time, so one stalled TLS attempt ran ~5 min (11-12: a poll and its retry took 16.5 min together).
+Each request attempt now has a hard wall-clock cap (ATTEMPT_CAP_S); an attempt past the cap is abandoned (its result is
+never used) and the connection pool is replaced before the retry and after any failed poll. Nothing else changes: same
+request, cadence, retry count, output rows, files and status keys (plus three new counters).
 """
-import argparse, csv, ctypes, datetime as dt, gzip, json, os, shutil, sys, time
+import argparse, csv, ctypes, datetime as dt, gzip, json, os, shutil, sys, threading, time
 from zoneinfo import ZoneInfo
 import requests
 
@@ -35,6 +41,32 @@ ET = ZoneInfo("America/New_York")
 FIELDS = "current_status,current_stop_sequence,latitude,longitude,bearing,speed,direction_id,updated_at"
 COLS = ["poll_utc", "service_date", "vehicle_id", "route_id", "trip_id", "stop_id", "current_stop_sequence",
         "current_status", "latitude", "longitude", "bearing", "speed", "direction_id", "updated_at"]
+
+ATTEMPT_CAP_S = 15.0   # B4: wall-clock cap per request attempt (DNS + connect + TLS + read); a poll is at most 2 attempts
+
+class PollDeadline(requests.exceptions.Timeout):
+    """B4: an attempt passed ATTEMPT_CAP_S. A Timeout subclass, so the existing retry path handles it."""
+
+def bounded_get(sess, url, params, headers, cap=None):
+    """B4: one GET with a hard wall-clock cap. The request runs in a daemon thread; if it is still running after
+    `cap` seconds it is abandoned and PollDeadline is raised. An abandoned attempt's response is discarded: rows are
+    only ever written by the main loop, from the value this function returns."""
+    cap = ATTEMPT_CAP_S if cap is None else cap
+    box = {}
+    def run():
+        try: box["r"] = sess.get(url, params=params, headers=headers, timeout=10)
+        except BaseException as e: box["e"] = e
+    t = threading.Thread(target=run, name="poll-attempt", daemon=True); t.start(); t.join(cap)
+    if t.is_alive():
+        raise PollDeadline(f"no response within {cap:.0f} s (attempt abandoned)")
+    if "e" in box: raise box["e"]
+    return box["r"]
+
+def fresh_session(old):
+    """B4: replace the connection pool after a failure, so the next attempt opens a new TCP + TLS connection."""
+    try: old.close()
+    except Exception: pass
+    return requests.Session()
 
 def log(msg):
     os.makedirs(os.path.dirname(LOG), exist_ok=True)
@@ -75,7 +107,7 @@ def main():
     stats = {"started": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"), "polls": 0, "not_modified": 0,
              "errors": 0, "rows_today": 0, "service_date": None, "api_key": bool(key)}
     if not a.allow_sleep: keep_awake(True)
-    log(f"start routes={a.routes} poll={a.poll}s api_key={'yes' if key else 'no'}")
+    log(f"start routes={a.routes} poll={a.poll}s api_key={'yes' if key else 'no'} amendment=B4 attempt_cap={ATTEMPT_CAP_S:.0f}s")
     last_status = 0.0
     try:
         while True:
@@ -86,10 +118,12 @@ def main():
             if last_mod: h["if-modified-since"] = last_mod
             try:
                 try:   # 10 s timeout + one immediate retry (council 2026-10-08: transient SSL drops cost a 340 s gap)
-                    r = sess.get(URL, params=params, headers=h, timeout=10)
+                    r = bounded_get(sess, URL, params, h)                     # B4: + wall-clock cap per attempt
                 except requests.RequestException as e1:
                     log(f"poll retry after: {e1.__class__.__name__}"); stats["retries"] = stats.get("retries", 0) + 1
-                    r = sess.get(URL, params=params, headers=h, timeout=10)
+                    if isinstance(e1, PollDeadline): stats["deadline_aborts"] = stats.get("deadline_aborts", 0) + 1
+                    sess = fresh_session(sess); stats["session_resets"] = stats.get("session_resets", 0) + 1   # B4
+                    r = bounded_get(sess, URL, params, h)
                 stats["polls"] += 1
                 if r.status_code == 304:
                     stats["not_modified"] += 1
@@ -117,8 +151,11 @@ def main():
                     if r.status_code == 429: time.sleep(60)
             except Exception as e:
                 stats["errors"] += 1; log(f"poll error: {e}")
+                if isinstance(e, PollDeadline): stats["deadline_aborts"] = stats.get("deadline_aborts", 0) + 1
+                sess = fresh_session(sess); stats["session_resets"] = stats.get("session_resets", 0) + 1     # B4
             if time.time() - last_status > 300 or a.once:
                 stats["last_poll_utc"] = now.isoformat(timespec="seconds"); last_status = time.time()
+                stats["abandoned_attempts_alive"] = sum(t.name == "poll-attempt" for t in threading.enumerate())  # B4
                 with open(STATUS + ".tmp", "w", encoding="utf-8") as f: json.dump(stats, f, indent=1)
                 os.replace(STATUS + ".tmp", STATUS)   # atomic: readers never see a half-written file
             if a.once: break
