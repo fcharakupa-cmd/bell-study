@@ -1,6 +1,6 @@
-# BELL_02 analysis code: implementation choices (written 2026-12-14, before any outcome was computed)
+# BELL_02 analysis code: implementation choices (written 2026-12-14, before any outcome was computed; "Run 2" section added 2026-12-16, after run 1's results were seen)
 
-The registered texts are the spec: the frozen pre-registration (2026-10-21), amendment B4, amendment R1 (option A; S1 on BELL_03) and the pre-outcome note (filed 2026-12-14). Where they leave a detail open, the code makes the choice below. Each is tagged `[IC-n]` in `bell_core.py`.
+The registered texts are the spec: the frozen pre-registration (2026-10-21), amendment B4, amendment R1 (S1 on BELL_03) and the pre-outcome note (filed 2026-12-14). Where they leave a detail open, the code makes the choice below. Each is tagged `[IC-n]` in `bell_core.py`.
 
 All of these were fixed on 2026-12-14 while the code was tested on synthetic data only. No Bell Study outcome (E1–E5, M1, S1–S5) had been computed, and no baseline event file had been read by this code. Any change after the scored run starts is a dated deviation.
 
@@ -107,9 +107,9 @@ A second reading of the code against the registered texts on 2026-12-15 found th
 4. **E3's route-level context line (Arm B)** uses arrival times and is not re-computed under the first-STOPPED_AT sensitivity. E3's main estimate uses departures.
 5. **Capture bounds for E4 and M1** are printed as context; §3.3 places the bound beside the shares (E1, E2, E3, E5).
 
-**Registered items not produced in BELL_02**
-6. **The mirror pairs** (§1.3 secondary; §7 exploratory) are not computed by this version. If reported later, their code is a dated change.
-7. **The E4 reliability buffer** (95th percentile − median) has no 95% interval; the median, 90th and 95th percentiles have bootstrap intervals.
+**Registered items not produced by version 1.0 (both added for run 2)**
+6. **The mirror pairs** (§1.3 secondary; §7 exploratory) are not computed by version 1.0.
+7. **The E4 reliability buffer** (95th percentile − median) has no 95% interval in version 1.0; the median, 90th and 95th percentiles have bootstrap intervals.
 
 **Inputs read before the scored run, beyond the list above**
 8. The 14 archived timetable files (downloaded 2026-12-14; zip test, feed dates and version checked; md5s in `archive_manifest.csv`).
@@ -122,3 +122,43 @@ A second reading of the code against the registered texts on 2026-12-15 found th
 **Changed on 2026-12-15 (no estimate affected)**
 - Local folder paths were removed from the code. The scored run takes its folders from `--project` and `--raw-dir` (or `BELL_PROJECT_DIR` and `BELL_RAW_DIR`); the instrument-check folder defaults to `<project>/trackB_pilot_metrics`. The synthetic tests read the two school calendars from `BELL_PROJECT_DIR`.
 - Wording in code comments was edited for public release, and one test file was renamed `tests/test_review_fixes.py`. No logic changed.
+
+
+## Run 2: choices fixed on 2026-12-16, before run 2
+
+Run 1 (tag `bell-analysis-v1.0`, 2026-12-15) did not produce several registered items, and one departure rule did not follow the registered text. Run 2 completes the analysis. `RULES.md` lists every registered rule with its code, test and output.
+
+**What had been seen when these choices were made.** Run 1's results: E1–E5, M1, the sensitivities and the monitoring set-up. Also checks of departures at stop 72 and of "stopped" records made after run 1. **What had not been computed:** S2, S3, S4, S5, the mirror pairs, and the monthly re-checks for October to December.
+
+| # | Where | Registered text | Choice in the code |
+|---|---|---|---|
+| IC-11 | S2–S4, event time | "event time − scheduled time" | the arrival; at a trip's first stop, the departure, because the bus waits there before it starts. All baseline school days; visits with no event are counted, not filled in |
+| IC-12 | S3 percentiles | "95% interval" | day-clustered bootstrap with B = 1,000 (shares and S2 use 5,000) |
+| IC-13 | headway | "time between consecutive operated trips' events at a stop" | buses in the order they actually came. A headway is left out and counted if a trip scheduled between the two buses has no event and isn't confirmed absent |
+| IC-14 | S2 | "actual expected wait E[H²]/(2E[H]) minus scheduled expected wait, by period" | pooled over all Route 1 stops; a headway belongs to the later bus's period. The scheduled side covers the same stretches as the actual side: between two observed buses, if any trip has no event and isn't confirmed absent, every scheduled headway of that stretch is left out too. Where the only trips without an event are confirmed absent, all scheduled headways stay, so their absence counts as excess wait |
+| IC-15 | S4 | "differences in predicted probability" | the day and stop spreads are fitted by Laplace-approximate maximum likelihood; at given spreads the fixed and random effects are fitted together (lme4's `glmer` with `nAGQ = 0`, not its default). Each observed day-and-stop cell is set to each period in turn, keeps its own fitted day and stop effects, and is weighted by its visits. Intervals by the delta method at the fitted spreads. "Materially different" is tested two-sided so that it matches the 95% interval rule |
+| IC-16 | E1, bus short of the stop | §1.4 "a trip that never reaches the stop counts as a miss"; §4 "missing if not observed" | a trip with no event at the stop, seen on its route more than 40 m short of the stop at or after the deadline and not ahead of it before then, had not arrived by the deadline. `SHORT_AT_DEADLINE` says whether that is a miss or missing. Reports off the mapped route don't count as seen, nor do reports already tagged to a later stop. If another bus also reported on the trip, the trip stays missing, with that reason, because the other bus may have made it. The reconstruction reads the bus with the most reports. Every other trip with no event stays missing under either reading, and is counted by reason: last seen more than 40 m short before the deadline (it may have broken down, which would be a miss, or arrived unseen); seen past the stop by the deadline without an event (it made it, but §3.2 gives it no arrival time); reports too far apart across the deadline. So this reading can only lower E1 |
+| IC-17 | Mirror pairs | "reported as secondary" | the same definitions, walk and windows at the other two stops; E1–E4 and M1; labelled exploratory (§7). Arm B's monitored-trip rule falls back to E2's order, because no trip is registered there |
+| IC-18 | S5, Arm B | "delay = trip effect + day effect + residual", one trip | one bus a day gives one delay a day. The registered model is written with the day effect summed out (same priors, same likelihood), because sampling it day by day did not pass the registered check on generated data. With one bus a day, a bad day and ordinary scatter are hard to tell apart, so the bad-day figure leans on the priors; the result says so. For either arm, a figure whose fit still misses the check after the registered doubling is reported as not settled, never quoted |
+| IC-19 | S4, no estimate possible | "otherwise it is not settled" | a period whose checkpoint visits are all on time, or none, has no finite estimate. It stays out of the fit; its counts of visits and days are shown and its pairs are "not settled". Those pairs stay in the Benjamini–Hochberg adjustment with p = 1, so leaving a period out never makes another call easier. A fit that did not converge, or with an effect running to infinity (beyond 10 on the logit scale), makes no call |
+| IC-20 | S4, buses that are late at stop after stop | §5.7: never "pool arrivals as if independent" | the registered model stays. Beside every pair: the same difference refitted on resampled whole days (1,000 resamples, spreads held at their fitted values), and whether the interval rule gives the same call there. A call that day resampling does not back is reported with that fact. A resample that holds no day of a period is skipped for that period's pairs, and the number used is printed. Nothing is resampled when the fit makes no call |
+| IC-21 | S2–S4, first and last stops | "pooled over the route's stops", "at reconstructed stops" | all stops in the main figures; the same three without stops where a trip starts or ends, beside them, labelled exploratory |
+
+**Other fixed details**
+- **Collector gap.** `GAP_BASIS` says whether a gap is time between requests ("polls") or time between position reports on either route ("positions"). The collector writes a row only when a bus has a new report, so a request that brought nothing new leaves no trace: "requests" here means requests that brought at least one new report. A feed that goes silent therefore shows as a gap under both readings; they differ when reports arrive late, with older times. The choice also decides which unseen trips count as confirmed absent (E5), above all near the start and end of service. Run 1 used requests. The result under the other reading is printed beside the main one.
+- **Added intervals** use their own random seeds, so run 1's intervals are reproduced draw for draw where the inputs are the same.
+- **E3 context line** is also shown without each trip's first stop, where a "stopped" report can be posted before the bus reaches the stop.
+- **E5.** A bus seen only at its first stop still counts as operated, as registered. Such trips are counted and listed.
+- **Departure-bias sensitivity** keeps run 1's pinned value (−22.26 s). It was pooled over the pilot span before the departure fix. The fix changed 10 of 66,950 departures on those days, and no other column.
+- **Amended rule (a), checked on the pilot days before any use.** It changed 25 trips of the 12 days. Read by hand against the position reports, 16 were right. The other 9 were real stops at stop 774 on Route 52, which is 30 m from the first stop and so inside the 150 m circle. Stops within 150 m of the trip's first stop now never start a second reading, and keep their first reading where it found an event. There was no fresh test: the exemption was made and checked on the same trips. None of the four school stops is that close.
+- **Weather file.** NOAA publishes with a delay of about ten days. Days without a record are listed, never read as dry.
+- **Comments and default folders.** Some code comments and default folder paths were reworded or removed on 2026-12-16. No logic changed by that.
+- **Known limit.** A departure read as the crossing of 15 m past the stop can fall a few seconds before the first "stopped" report, because the crossing may start in the interval that ends at that report. The registered text allows it. It is not changed.
+- **S4** treats visits as independent given the day and the stop. Visits by the same bus are more alike than that, so its intervals can be much too narrow: on generated data where a late bus tends to be late at every stop, the model's 95% intervals covered the truth 78% of the time and the day-resampled ones 94%; at a true difference of 5 points, "similar" was called in 17% of data sets, and in 4% when day resampling had to agree (`test_s4_coverage.py`, 100 data sets). The model is the registered one; IC-20 shows the day-resampled interval beside it.
+- **First stops in the monitoring chart.** The I-MR chart measures a trip's first stop by its arrival (IC-10), S3 and S4 by its departure (IC-11). Monitoring uses the arrival, as in run 1 (amendment R2). The limits with departures are printed for information only.
+- **A passage read between two reports** takes its departure at the stop, not 15 m past it: a few seconds earlier than §3.2 rule 3's crossing at normal speed, more for a bus that creeps. Unchanged from the registered script, and stated in amendment R2.
+- **An off-route report between two good ones** breaks the pair: the passage is then missing even if the two good reports are under 90 seconds apart. Unchanged from the registered script, and stated in amendment R2.
+- **The capture bound and the monthly checks** use the instrument check run on this run's own rebuilt events, each day with its own timetable, weekends included. Run 1 read the daily check files, whose events came from whichever timetable was on file that day and from the departure rule before its fix. Both sets of daily figures are listed in the result. The bound shown beside the amended results is the registered events' bound: a real stop that amended rule (a) loses is not counted in it.
+- **A trip that served the same stop twice** would be counted twice, because events are matched by trip and stop. No Route 1 or 52 trip does in any of the 14 timetables; the run stops if one ever does.
+- **If the run stops before both arms are written,** nothing in its folder is read or quoted. The folder is renamed, kept and logged with the reason, and the run starts again from the beginning at the same tag.
+- **After the run,** `compare_runs.py` lists every figure that differs between run 1 and run 2. The cause of each is filled in by hand.

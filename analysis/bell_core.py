@@ -149,7 +149,7 @@ def school_days(days, start, end):
 def day_type(arm, row):
     """'regular' | 'wednesday' | 'early_release' | 'unknown' (section 1.4 E4: set by the day's dismissal time) [IC-1]."""
     dis = str(row.dismissal or "")
-    if not dis or dis == "nan":
+    if len(dis) != 5 or dis[2] != ":" or not (dis[:2] + dis[3:]).isdigit():      # blank, or still "TBD" in the calendar
         return "unknown"
     if dis == arm["regular_dismissal"]:
         return "regular"
@@ -214,9 +214,14 @@ def assign_slots(cands):
     return sorted(out, key=lambda s: s["ref_min"])
 
 
-def e1_outcomes(arm, days, sched, trips, ev, pres, polls, walk=None, arrival="arr"):
+def e1_outcomes(arm, days, sched, trips, ev, pres, polls, walk=None, arrival="arr", short=None, short_is="missing"):
     """Per (slot, date): outcome 1 / 0 / 'missing' / 'window_excluded', with the reason. Candidates are fixed by the
-    registered deadline (bell - registered walk); a walk sensitivity moves only the success deadline [IC-4]."""
+    registered deadline (bell - registered walk); a walk sensitivity moves only the success deadline [IC-4].
+    short: {(date, trip): (last time seen short of the stop, first time seen ahead of it or None, another bus on the trip)} for trips
+    with no event there. One seen short of the stop at or after the success deadline had not reached it by then, and counts as
+    short_is says ("miss" or "missing") [IC-16], unless another bus also reported on the trip and may have made it. The other no-event
+    cases stay missing; the reason says what was seen."""
+    short = short or {}
     walk = arm["walk"] if walk is None else walk
     stop = arm["stop_am"]
     rows = []
@@ -247,6 +252,17 @@ def e1_outcomes(arm, days, sched, trips, ev, pres, polls, walk=None, arrival="ar
             st = pres.status(date, trip, sp.span0, sp.span1)
             if st == "absent":
                 out.append({"slot": s["slot"], "date": date, "trip_id": trip, "outcome": 0, "why": "trip absent (confirmed)"})
+            elif (date, trip) in short and short[date, trip][2]:
+                out.append({"slot": s["slot"], "date": date, "trip_id": trip, "outcome": "missing", "why": "no event at stop; more than one bus reported on the trip"})
+            elif (date, trip) in short and short[date, trip][0] >= deadline(arm, d, walk):
+                out.append({"slot": s["slot"], "date": date, "trip_id": trip, "outcome": 0 if short_is == "miss" else "missing",
+                            "why": "seen short of the stop at or after the deadline"})
+            elif (date, trip) in short:
+                ahead = short[date, trip][1]
+                out.append({"slot": s["slot"], "date": date, "trip_id": trip, "outcome": "missing", "why":
+                            "last seen more than 40 m short before the deadline; no arrival recorded" if ahead is None else
+                            "no event at stop, but seen past it by the deadline" if ahead <= deadline(arm, d, walk) else
+                            "no event at stop; reports either side of the deadline too far apart"})
             else:
                 # operated but no event at the stop, or unconfirmed -> missing, not a miss [IC-5]
                 out.append({"slot": s["slot"], "date": date, "trip_id": trip, "outcome": "missing",
@@ -439,7 +455,7 @@ def e4(arm, days, sched, trips, ev, pres, polls, rng, walk=None, plus=0.0, dep_s
     out = {}
     for typ in ("regular", "wednesday", "early_release"):
         g = R[R.type == typ] if len(R) else R
-        w = g[g.status == "measured"].wait_min.values if len(g) and "wait_min" in g.columns else np.array([])   # no measured day at all: empty (review tests)
+        w = g[g.status == "measured"].wait_min.values if len(g) and "wait_min" in g.columns else np.array([])   # no measured day at all: empty (see test_review_fixes.py)
         miss = int((g.status == "missing").sum()) if len(g) else 0
         mp = 100.0 * miss / (len(w) + miss) if len(w) + miss else 0.0
         r = {"n_days": int(len(w)), "missing_days": miss, "window_excluded_days": int((g.status == "window_excluded").sum()) if len(g) else 0,
@@ -461,7 +477,7 @@ def e4(arm, days, sched, trips, ev, pres, polls, rng, walk=None, plus=0.0, dep_s
 
 # ------------------------------------------------------------------------------------------------ E5
 def e5(arm, days, trips, pres, rng):
-    per_day, miss_list = [], []
+    per_day, miss_list, absent = [], [], []
     for d in days.itertuples(index=False):
         T = trips[(trips.date == d.date) & (trips.route_id == arm["route"])]
         k = n = 0
@@ -469,16 +485,24 @@ def e5(arm, days, trips, pres, rng):
             st = pres.status(d.date, t.trip_id, t.span0, t.span1)
             if st == "unconfirmed":
                 miss_list.append({"date": d.date, "trip_id": t.trip_id}); continue
+            if st == "absent":
+                absent.append({"date": d.date, "trip_id": t.trip_id})
             k += int(st == "absent"); n += 1
         per_day.append((k, n))
     k = sum(x[0] for x in per_day); n = sum(x[1] for x in per_day)
     return {"absent": k, "scheduled_confirmable": n, "share": k / n if n else None,
-            "day_cluster_boot95": list(boot_ratio(per_day, rng)), "missing_not_absent": miss_list}
+            "day_cluster_boot95": list(boot_ratio(per_day, rng)), "missing_not_absent": miss_list,
+            "absent_trips": absent,                                                       # section 5.3: each one confirmed, so each one listed
+            "share_if_every_unconfirmed_trip_were_absent": (k + len(miss_list)) / (n + len(miss_list)) if n + len(miss_list) else None,
+            "note": f"none absent in {n} trips on {len(per_day)} days: resampling zeros gives [0, 0], which is not certainty" if n and k == 0 else None}
 
 
 # ------------------------------------------------------------------------------------------------ context, I-MR
-def e3_context(arm, days, sched, events, polls):
-    """Share of AM-peak passages more than 1 min early at reconstructed stops (Arm A: all; Arm B: upstream of the school)."""
+def e3_context(arm, days, sched, events, polls, arrival="arr"):
+    """Share of AM-peak passages more than 1 min early at reconstructed stops (Arm A: all; Arm B: upstream of the school).
+    arrival="first_sa": the first-STOPPED_AT sensitivity (section 5.2), which moves this line because it counts arrivals."""
+    if arrival != "arr":
+        events = events.assign(arr=events[arrival].where(events[arrival].notna(), events.arr))
     inc = [d.date for d in days.itertuples(index=False)
            if not window_gap(polls.get(d.date, np.array([])), clock(d.date, arm["am_window"][0]), clock(d.date, arm["am_window"][1]))[0]]
     S = sched[sched.date.isin(inc) & (sched.route_id == arm["route"])]
@@ -493,10 +517,11 @@ def e3_context(arm, days, sched, events, polls):
     return {"passages": int(len(M)), "early": int(early.sum()), "share": float(early.mean()) if len(M) else None}
 
 
-def imr_limits(arm, days, sched, events, polls):
+def imr_limits(arm, days, sched, events, polls, first_stop="arr"):
     """Section 5.8 (2): per included baseline day, the morning-window on-time share (-1...+5) at reconstructed stops for trips
-    scheduled in the arm's morning window; centre = mean, sigma = MR-bar / 1.128, limits = centre +/- 3 sigma [IC-10]."""
-    E = events[events.method.isin(["stopped_at", "interpolated"])][["date", "trip_id", "stop_id", "arr"]]
+    scheduled in the arm's morning window; centre = mean, sigma = MR-bar / 1.128, limits = centre +/- 3 sigma [IC-10].
+    first_stop="dep" measures a trip's first stop by its departure, as S3 and S4 do; shown beside the main limits."""
+    E = events[events.method.isin(["stopped_at", "interpolated"])]
     xs = []
     for d in days.itertuples(index=False):
         w0, w1 = clock(d.date, arm["am_window"][0]), clock(d.date, arm["am_window"][1])
@@ -504,6 +529,8 @@ def imr_limits(arm, days, sched, events, polls):
             continue
         S = sched[(sched.date == d.date) & (sched.route_id == arm["route"]) & (sched.sched_arr >= w0) & (sched.sched_arr < w1)]
         M = S.merge(E, on=["date", "trip_id", "stop_id"])
+        if first_stop == "dep" and len(M):
+            f = M.pos == "first"; M = M.assign(arr=M.arr.where(~f, M.dep), sched_arr=M.sched_arr.where(~f, M.sched_dep)); M = M[M.arr.notna()]
         if len(M) == 0:
             continue
         dev = (M.arr - M.sched_arr) / 60.0

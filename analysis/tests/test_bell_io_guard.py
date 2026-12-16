@@ -20,6 +20,7 @@ def run(*args):
 # guard (in-process, against a temporary timestamp path, so the test still passes once the real file is committed)
 import tempfile, types as _t
 import bell_run as R
+R.SHORT_AT_DEADLINE, R.GAP_BASIS = "miss", "polls"      # the readings have their own test (test_run2.py)
 def refuses(**kw):
     a = _t.SimpleNamespace(synthetic=False, scored_run=False, code_tag=None); a.__dict__.update(kw)
     try:
@@ -38,8 +39,8 @@ R.TS_PATH = os.path.join(tmp, "b4only.txt"); open(R.TS_PATH, "w").write("B4 file
 m = refuses(scored_run=True, code_tag="x")
 check("guard: timestamp naming B4 only -> refuses", m is not None and "OSF_TIMESTAMP" in m)
 R.TS_PATH = os.path.join(tmp, "full.txt")
-open(R.TS_PATH, "w").write("OSF https://osf.io/wst5p: B4, R1 and the pre-outcome note registered 2026-12-14T16:05:00-06:00")
-check("timestamp_ok: B4 + R1 + pre-outcome note + ISO time", R.timestamp_ok(R.TS_PATH))
+open(R.TS_PATH, "w").write("OSF https://osf.io/wst5p: B4, R1, the pre-outcome note 2026-12-14T21:47:15Z\nAmendment R2: filed 2026-12-15T23:00:00Z, OSF update 0123456789abcdef01234567\n")
+check("timestamp_ok: B4, R1, the pre-outcome note and amendment R2's own filing line", R.timestamp_ok(R.TS_PATH))
 m = refuses(scored_run=True)
 check("guard: full timestamp but no code tag -> refuses", m is not None and "--code-tag" in m)
 m = refuses(scored_run=True, code_tag="no-such-tag-xyz")
@@ -48,7 +49,7 @@ R.TS_PATH = real_ts
 r = subprocess.run([sys.executable, os.path.join(AN, "bell_scored.py"), "--synthetic", "--archive-index", "x", "--code-tag", "x"],
                    capture_output=True, text=True)
 check("bell_scored.py has no synthetic mode (refuses --synthetic before reading anything)", r.returncode != 0 and "usage" in (r.stderr or "").lower())
-r = subprocess.run([sys.executable, os.path.join(AN, "bell_scored.py"), "--scored-run", "--archive-index", "x", "--code-tag", "x"],
+r = subprocess.run([sys.executable, os.path.join(AN, "bell_scored.py"), "--scored-run", "--archive-index", "x", "--code-tag", "x", "--noaa", "x", "--lamp", "x"],
                    capture_output=True, text=True)
 check("bell_scored.py --scored-run without the timestamp/tag -> guard refuses", r.returncode != 0 and "No data read" in (r.stdout + r.stderr))
 
@@ -86,5 +87,9 @@ check("fallback: 0 of 3 seen (< 50%) -> schedule = the observed trips' service (
       note["fallback"] and sorted(t.trip_id) == ["u1", "u2"], str(note))
 s, t, note = IO.schedule_for(feed, "2026-11-06", ["t1", "t2"])
 check("no fallback: 2 of 3 seen -> the active service", (not note["fallback"]) and sorted(t.trip_id) == ["t1", "t2", "t3"])
+twice = types.SimpleNamespace(trips=trips, st=pd.concat([st, st.assign(stop_sequence="9", seq=9)]), active=lambda ymd: {"S"})
+try: IO.schedule_for(twice, "2026-11-06", ["t1", "t2"]); stopped = False
+except ValueError as e: stopped = "twice" in str(e)
+check("a trip that serves the same stop twice stops the run", stopped)
 print(f"\n{len(FAIL)} failed" if FAIL else "\nall checks passed")
 sys.exit(1 if FAIL else 0)
