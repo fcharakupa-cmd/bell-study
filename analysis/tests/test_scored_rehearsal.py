@@ -29,6 +29,7 @@ WEEKEND = [dt.date(2026, 11, d) for d in (7, 8, 14, 15)]                     # f
 hm = lambda m: f"{int(m) // 60:02d}:{int(m) % 60:02d}:00"
 
 # ------------------------------------------------------------------ timetable: two routes, two directions, straight lines
+# Buses run from 05:30, before Route 52's morning window opens at 06:15: with gaps timed by position reports, a quiet start would drop every morning.
 LINES = {("1", "0"): (-71.10, 1, ["A1", "A2", "102", "A4"]), ("1", "1"): (-71.1005, -1, ["P1", "72", "P3", "P4"]),
          ("52", "0"): (-71.20, 1, ["B1", "B2", "85371", "B4"]), ("52", "1"): (-71.2005, -1, ["C1", "84921", "C3", "C4"])}
 FRAC = [0.05, 0.35, 0.65, 0.95]; RUN = 20.0                       # share of the line, minutes end to end
@@ -36,7 +37,7 @@ LAT0, DLAT = 42.30, 0.05
 where = lambda sgn, f: LAT0 + DLAT * (f if sgn > 0 else 1 - f)
 at102 = lambda t: t - RUN * 0.65                                   # departure from the line's start so that stop 3 is reached at t
 starts = {("1", "0"): [at102(x) for x in (424, 432, 440, 448, 456, 464, 472)] + list(range(500, 1110, 30)),
-          ("1", "1"): [x - RUN * 0.35 for x in list(range(400, 780, 30)) + [790, 805, 820] + list(range(925, 990, 10)) + list(range(1000, 1110, 30))],
+          ("1", "1"): [x - RUN * 0.35 for x in list(range(340, 780, 30)) + [790, 805, 820] + list(range(925, 990, 10)) + list(range(1000, 1110, 30))],
           ("52", "0"): [at102(x) for x in (400, 442, 482)] + list(range(540, 1080, 60)),
           ("52", "1"): [x - RUN * 0.35 for x in (420, 480, 540, 600, 660, 698, 740, 825, 865, 905, 960, 1020)]}
 trips = {f"r{r}d{d}n{i:02d}": (r, d, s) for (r, d), v in starts.items() for i, s in enumerate(sorted(v))}
@@ -132,7 +133,7 @@ for k, j in J.items():
     sec = ["S2", "S3", "S4", "S5", "E4_buffer_boot95", "E3_context_interval", "E3_certainty", "weekday_mix", "school_stop_quality", "weather"]
     gone = [x for x in need if x not in j] + [x for x in sec if x not in j["secondary"]] + ["amended:" + x for x in sec if x not in j["amended_rules"]["secondary"]]
     check(f"Arm {k}: every output in RULES.md is written", not gone, str(gone))
-    check(f"Arm {k}: E1-E5, S2, S3, S4 and S5 hold results", bool(j["E1"]) and j["E3"] and j["E4"] and j["secondary"]["S3"] and j["secondary"]["S4"].get("converged") is not None and j["secondary"]["S5"]["fitted"], f"S5 check {j['secondary']['S5']['main_half_normal_5']['check']['passes']}")
+    check(f"Arm {k}: E1-E5, S2, S3, S4 and S5 hold results", bool(j["E1"]) and j["E3"] and j["E4"] and j["secondary"]["S3"] and j["secondary"]["S4"].get("converged") is not None and j["secondary"]["S5"]["fitted"], f"S5 check {j['secondary']['S5'].get('main_half_normal_5', {}).get('check', {}).get('passes')}")
     check(f"Arm {k}: mirror is labelled exploratory; amended result says it came after run 1's results", j["mirror"]["label"] == "exploratory" and "after" in j["amended_rules"]["label"])
     check(f"Arm {k}: the readings used are written in the result, with the other reading of each", j["run"]["readings"] == {"SHORT_AT_DEADLINE": "miss", "GAP_BASIS": "positions"} and set(j["other_readings"]) == {"SHORT_AT_DEADLINE=missing", "GAP_BASIS=polls"})
     have = [("mirror", j["mirror"]), ("amended", j["amended_rules"])] + list(j["other_readings"].items())
@@ -147,7 +148,9 @@ check("the absent morning bus is a miss", row("2026-11-03", am7[2]).outcome == "
 check("the bus still short of the stop at the deadline is a miss under the reading chosen here, missing under the other reading", row(*SHORT).outcome == "0" and "short" in row(*SHORT).why, row(*SHORT).why)
 p = {x["slot"]: x for x in A_["E1"]}; q = {x["slot"]: x for x in A_["other_readings"]["SHORT_AT_DEADLINE=missing"]["E1"]}; s7 = row(*SHORT).slot
 check("...and only that trip's figure moves between the two readings", [s for s in p if p[s]["p_hat"] != q[s]["p_hat"]] in ([s7], []) and p[s7]["n"] == q[s7]["n"] + 1, f"{p[s7]['n']} vs {q[s7]['n']}")
-check("the 15-minute collector gap excludes that morning", all(led[led.date == GAP].outcome == "window_excluded"))
+led_b = pd.read_csv(os.path.join(P["out"], "BELL02_run2_B_E1_outcomes.csv"), dtype=str)
+for k, l in (("A", led), ("B", led_b)):
+    check(f"Arm {k}: the 15-minute collector gap excludes that morning, and no other", set(l[l.outcome == "window_excluded"].date) == {GAP} and all(l[l.date == GAP].outcome == "window_excluded"))
 arr72 = {}
 for tag in ("events", "events_amended"):
     e = pd.read_csv(os.path.join(P["out"], tag, f"stop_events_{FALSE[0]}.csv"), dtype=str); e = e[(e.trip_id == PM) & (e.stop_id == "72")].iloc[0]
