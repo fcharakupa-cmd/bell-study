@@ -3,3 +3,5 @@ Registered in this update, under "Other: Context and additional information": Am
 date_submitted 2026-12-14T21:47:15Z (2026-12-14 15:47:15 CT); date_modified 2026-12-14T21:47:25Z (OSF API, read 2026-12-14).
 OSF's page banner says "This update was made on Nov 24, 2026": that is the date the draft update was created (date_created 2026-11-24T20:34:20Z), not when it was submitted.
 Recorded from the OSF API (registration wst5p, its schema responses), 2026-12-14.
+Amendment R2: filed 2026-12-17T03:19:53Z, OSF update 6b2352dd585ce0031d21fc33
+The same update holds the trip lists for the winter timetable. Recorded from the OSF API.
