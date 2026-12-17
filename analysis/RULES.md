@@ -7,7 +7,7 @@ Line numbers are those of the frozen pre-registration (2026-10-21). Status: **sa
 | 37, 45–51 | Mirror stop pairs, both arms, secondary | `bell_run.mirror`, `ARMS_MIRROR` | test_run2 | `mirror` | added |
 | 53 | A 95% interval on every estimate | see each row; E4 buffer `e4_buffer_interval`; E3 context `e3_context_interval` | test_run2 | `secondary.E4_buffer_boot95`, `secondary.E3_context_interval`; the same two in `mirror` | added |
 | 57, 65 | E1 | `bell_core.e1_outcomes`, `e1_estimates` | test_bell_core | `E1` | same |
-| 57 vs 185 | A bus seen short of the stop at or after the deadline: miss, or missing | `list_short`, `e1_outcomes(short, short_is)`, `SHORT_AT_DEADLINE` | test_run2 | `E1`, `E1_days_by_reason`; the other reading in `other_readings` | reading; run 1 used missing |
+| 57 vs 185 | A bus seen short of the stop at or after the deadline: miss, or missing | `list_short`, `e1_outcomes(short, short_is)`, `SHORT_AT_DEADLINE` | test_run2 | `E1`, `E1_days_by_reason`; the other reading in `other_readings` | reading: **miss**; run 1 used missing |
 | 58, 66 | E2 | `bell_core.e2` | test_bell_core, test_review_fixes | `E2` | same |
 | 59, 67–69 | E3 and its route-level context | `e3`, `e3_context` | test_bell_core | `E3`, `E3_context` | same |
 | 60, 70 | E4, by dismissal type | `e4`, `day_type` | test_bell_core | `E4` | same; a dismissal time still "TBD" no longer stops the code |
@@ -33,7 +33,7 @@ Line numbers are those of the frozen pre-registration (2026-10-21). Status: **sa
 | 145, note 2 | Capture bound beside every share | `capture_bound`, from the instrument check run on this run's rebuilt events | test_bell_core, test_scored_rehearsal | `capture_bound` in the main, mirror, amended and other-reading results | **fixed**: run 1 read the daily check files |
 | 146, note 3 | Coverage at the four school stops over the baseline, as context; flags strictly above 3% | `run_arm(anchor)`, `FLAG_PCT` | test_bell_core, test_review_fixes | `anchor_coverage_context` | same |
 | 157 | 12-day re-check of each new timetable | `pilot_instrument_check.py` | — | Dec 13–24, next card | elsewhere |
-| 163–166 | Days excluded for a collector gap over 10 minutes | `window_gap`, `GAP_BASIS` | test_bell_core, test_run2 | listed per estimate; the other reading in `other_readings` | reading; run 1 used requests |
+| 163–166 | Days excluded for a collector gap over 10 minutes | `window_gap`, `GAP_BASIS` | test_bell_core, test_run2 | listed per estimate; the other reading in `other_readings` | reading: **position reports**; run 1 used requests |
 | 169 | Weekday mix | `weekday_mix` | test_run2 | `secondary.weekday_mix` | added |
 | 188 | Wait from the first actual departure after the ready time | `e4` | test_bell_core | `E4` | same |
 | 191 | Headway, actual against scheduled | `headways` | test_run2 | `secondary.S3` | added |

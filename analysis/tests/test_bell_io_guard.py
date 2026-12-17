@@ -20,7 +20,7 @@ def run(*args):
 # guard (in-process, against a temporary timestamp path, so the test still passes once the real file is committed)
 import tempfile, types as _t
 import bell_run as R
-R.SHORT_AT_DEADLINE, R.GAP_BASIS = "miss", "polls"      # the readings have their own test (test_run2.py)
+R.SHORT_AT_DEADLINE, R.GAP_BASIS = "miss", "positions"      # the readings have their own test (test_run2.py)
 def refuses(**kw):
     a = _t.SimpleNamespace(synthetic=False, scored_run=False, code_tag=None); a.__dict__.update(kw)
     try:

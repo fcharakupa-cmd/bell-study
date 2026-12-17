@@ -72,10 +72,13 @@ FALL_RATING_END = "2026-12-12"
 DEP_BIAS_S = -22.26          # section 5.2 departure-bias sensitivity: pooled section 3.3 span value, Track B - agency = -0.371 min
                              # (INSTRUMENT_CHECK.md, n = 18,338); each departure is read as dep - DEP_BIAS_S (22.3 s later). Pinned
                              # here, not typed on the command line (review 2026-12-14).
-# Two points the registration leaves open or states two ways. None = not decided yet: the scored run refuses to start.
-SHORT_AT_DEADLINE = None     # a bus still tracked short of the morning stop at the deadline, with no event there: "miss" (section 1.4:
+# Two readings fixed by amendment R2, after run 1's results were seen. The result under the other reading is printed beside each. Set to
+# None, the scored run refuses to start.
+SHORT_AT_DEADLINE = "miss"   # a bus still tracked short of the morning stop at the deadline, with no event there: "miss" (section 1.4:
                              # "a trip that never reaches the stop counts as a miss") or "missing" (section 4: "missing if not observed")
-GAP_BASIS = None             # section 3.4 "collector gap": "polls" (time between requests) or "positions" (time between position reports)
+GAP_BASIS = "positions"      # section 3.4 "collector gap": "polls" (time between requests) or "positions" (time between position reports).
+                             # A row carries the time its request was first sent, also when that attempt failed and a retry brought the
+                             # data, so requests can hide a gap (2026-11-06 morning)
 ARMS_MIRROR = {              # section 1.3: the mirror stop pairs, secondary, labelled exploratory (section 7)
     "A": {"stop_am": "72", "stop_pm": "102"},
     "B": {"stop_am": "84921", "stop_pm": "85371"},

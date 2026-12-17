@@ -292,6 +292,13 @@ for k in ("A", "B"):
     again, _ = R.run_arm(*a, G["capture"], short={("2026-11-03", "nobody", "102"): 1.0}, short_is="miss")
     check(f"{k}: with no trip short of the stop, the new code changes no result", str(again) == str(base))
 a = types.SimpleNamespace(synthetic=False, scored_run=True, code_tag="x"); keep = (R.SHORT_AT_DEADLINE, R.GAP_BASIS)
+check("the two readings are set as amendment R2 says: a late bus is a miss, a gap is timed by position reports", keep == ("miss", "positions"), str(keep))
+hms = lambda *x: np.array([(int(t[:2]) * 60 + int(t[3:5])) * 60 + int(t[6:]) for t in x], dtype=float); steady = lambda p, q: np.arange(hms(p)[0], hms(q)[0], 20.0)
+ends = steady("06:00:00", "08:50:00"), steady("09:03:37", "09:30:00")
+sent = np.r_[ends[0], hms("08:50:22", "08:58:36", "09:03:17"), ends[1]]; pos = np.r_[ends[0], hms("08:50:21", "09:02:11", "09:02:59", "09:03:17"), ends[1]]
+wins = [tuple(hms(*w)) for w in (("06:45:00", "09:00:00"), ("06:15:00", "09:15:00"))]
+check("a retry stamped with its failed first attempt hides a gap from requests (8.2 and 4.7 minutes); positions show 11.8, and it excludes both morning windows",
+      [C.window_gap(sent, *w)[0] for w in wins] == [False, False] and [C.window_gap(pos, *w) for w in wins] == [(True, 710.0)] * 2, str([C.window_gap(pos, *w) for w in wins]))
 def says():
     try: R.guard(a); return ""
     except SystemExit as e: return str(e)

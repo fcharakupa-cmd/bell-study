@@ -1,7 +1,7 @@
 """test_scored_rehearsal.py -- the whole run-2 assembly (bell_scored.main) from start to finish on an INVENTED world.
 
 Invented: timetable, buses, calendars, agency record, weather. No real raw, event, timetable, calendar or agency file is read, and
-the stop positions are not the real ones. The guard and the two readings are replaced inside this test only. S5 uses the real PyMC
+the stop positions are not the real ones. The guard is replaced inside this test only. S5 uses the real PyMC
 fit with few draws, so its own check usually fails here; that is expected and is part of what is tested.
 
 Run:  python -P analysis/tests/test_scored_rehearsal.py   (needs PyMC and ArviZ)
@@ -118,7 +118,7 @@ NO = os.path.join(T, "noaa.csv"); pd.DataFrame([["USW00014739", d.isoformat(), 3
 print("invented world ready:", len(trips), "trips a day,", len(DAYS), "days", flush=True)
 
 # ------------------------------------------------------------------ the run itself: the real main(), guard and readings replaced
-BS.R.guard = lambda a: None; BS.SHORT_AT_DEADLINE, BS.GAP_BASIS, BS.ARCHIVE_MANIFEST = "miss", "polls", os.path.join(T, "manifest.csv")
+BS.R.guard = lambda a: None; BS.ARCHIVE_MANIFEST = os.path.join(T, "manifest.csv")      # the two readings are the real ones, from bell_config
 S5.s5.__defaults__ = (lambda df, scale=5.0: S5.fit(df, scale=scale, draws=200),)
 sys.argv = ["bell_scored.py", "--scored-run", "--code-tag", "rehearsal", "--archive-index", os.path.join(T, "index.txt"), "--project", P["project"], "--raw-dir", P["raw"], "--out", P["out"], "--noaa", NO, "--lamp", P["lamp"]]
 t0 = time.time(); buf = io.StringIO()
@@ -134,7 +134,7 @@ for k, j in J.items():
     check(f"Arm {k}: every output in RULES.md is written", not gone, str(gone))
     check(f"Arm {k}: E1-E5, S2, S3, S4 and S5 hold results", bool(j["E1"]) and j["E3"] and j["E4"] and j["secondary"]["S3"] and j["secondary"]["S4"].get("converged") is not None and j["secondary"]["S5"]["fitted"], f"S5 check {j['secondary']['S5']['main_half_normal_5']['check']['passes']}")
     check(f"Arm {k}: mirror is labelled exploratory; amended result says it came after run 1's results", j["mirror"]["label"] == "exploratory" and "after" in j["amended_rules"]["label"])
-    check(f"Arm {k}: the readings used are written in the result, with the other reading of each", j["run"]["readings"] == {"SHORT_AT_DEADLINE": "miss", "GAP_BASIS": "polls"} and set(j["other_readings"]) == {"SHORT_AT_DEADLINE=missing", "GAP_BASIS=positions"})
+    check(f"Arm {k}: the readings used are written in the result, with the other reading of each", j["run"]["readings"] == {"SHORT_AT_DEADLINE": "miss", "GAP_BASIS": "positions"} and set(j["other_readings"]) == {"SHORT_AT_DEADLINE=missing", "GAP_BASIS=polls"})
     have = [("mirror", j["mirror"]), ("amended", j["amended_rules"])] + list(j["other_readings"].items())
     check(f"Arm {k}: the capture bound is beside the main, mirror, amended and other-reading results", "E3" in j["capture_bound"] and all("E3" in x["capture_bound"] for _, x in have))
     check(f"Arm {k}: the mirror has its buffer interval and its early-share interval", "regular" in j["mirror"]["E4_buffer_boot95"] and "as_registered" in j["mirror"]["E3_context_interval"])
