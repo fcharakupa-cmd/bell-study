@@ -8,7 +8,7 @@ Part of the *Transit Reliability Series* by Faith Charakupa. Independent analysi
 > These are early results from one fall. They don't cover winter.
 
 - **Registration and amendments:** [osf.io/wst5p](https://osf.io/wst5p)
-- **Data and full results:** on Zenodo. The link will be added here when the upload completes.
+- **Data and full results:** [doi.org/10.5281/zenodo.25363922](https://doi.org/10.5281/zenodo.25363922)
 - **Method and updates:** [transit-reliability-analytics.pages.dev/bell-study](https://transit-reliability-analytics.pages.dev/bell-study)
 
 ## First read
