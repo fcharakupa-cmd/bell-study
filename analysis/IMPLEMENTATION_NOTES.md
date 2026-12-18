@@ -15,7 +15,7 @@ All of these were fixed on 2026-12-14 while the code was tested on synthetic dat
 | IC-7 | Arm B trip | "the 07:22" | the slot within 2 min of 07:22 |
 | IC-8 | M1 | "minutes late to the bell … using the next trip that actually arrives" | on a miss day, the earliest actual arrival among the planning trip and every trip scheduled after it that day; minutes late = arrival + walk − bell, floored at 0 (0 means the next bus still makes the bell; the raw value is kept). A miss day with no later arrival observed is listed |
 | IC-9 | E3 context, Arm B | "AM passages … at all reconstructed stops upstream of the school" | trips that serve 85371; stops before 85371 in stop order; AM peak by the stop's scheduled time (06:30–09:00); days whose morning window is included |
-| IC-10 | I-MR | "morning-window on-time share (−1…+5 at reconstructed stops, trips scheduled in the arm's morning window)" | events at all reconstructed stops of the arm's route whose scheduled time at that stop is inside the §3.4 morning window; one value per included day; centre = mean; σ = MR̄/1.128; limits ± 3σ |
+| IC-10 | I-MR | "morning-window on-time share (−1…+5 at reconstructed stops, trips scheduled in the arm's morning window)" | events at all reconstructed stops of the arm's route whose scheduled time at that stop is inside the §3.4 morning window; one value per included day; centre = mean; σ = MR̄/1.128; limits ± 3σ. For Route 52, amendment R3 replaces this chart in monitoring; see IC-22 to IC-24 |
 
 ## Other fixed details
 
@@ -155,10 +155,31 @@ Run 1 (tag `bell-analysis-v1.0`, 2026-12-15) did not produce several registered 
 - **Comments and default folders.** Some code comments and default folder paths were reworded or removed on 2026-12-16. No logic changed by that.
 - **Known limit.** A departure read as the crossing of 15 m past the stop can fall a few seconds before the first "stopped" report, because the crossing may start in the interval that ends at that report. The registered text allows it. It is not changed.
 - **S4** treats visits as independent given the day and the stop. Visits by the same bus are more alike than that, so its intervals can be much too narrow: on generated data where a late bus tends to be late at every stop, the model's 95% intervals covered the truth 78% of the time and the day-resampled ones 94%; at a true difference of 5 points, "similar" was called in 17% of data sets, and in 4% when day resampling had to agree (`test_s4_coverage.py`, 100 data sets). The model is the registered one; IC-20 shows the day-resampled interval beside it.
-- **First stops in the monitoring chart.** The I-MR chart measures a trip's first stop by its arrival (IC-10), S3 and S4 by its departure (IC-11). Monitoring uses the arrival, as in run 1 (amendment R2). The limits with departures are printed for information only.
+- **First stops in the monitoring chart.** The I-MR chart measures a trip's first stop by its arrival (IC-10), S3 and S4 by its departure (IC-11). Monitoring uses the arrival, as in run 1 (amendment R2). Route 52's new chart (amendment R3) uses the arrival too. The limits with departures are printed for information only.
 - **A passage read between two reports** takes its departure at the stop, not 15 m past it: a few seconds earlier than §3.2 rule 3's crossing at normal speed, more for a bus that creeps. Unchanged from the registered script, and stated in amendment R2.
 - **An off-route report between two good ones** breaks the pair: the passage is then missing even if the two good reports are under 90 seconds apart. Unchanged from the registered script, and stated in amendment R2.
 - **The capture bound and the monthly checks** use the instrument check run on this run's own rebuilt events, each day with its own timetable, weekends included. Run 1 read the daily check files, whose events came from whichever timetable was on file that day and from the departure rule before its fix. Both sets of daily figures are listed in the result. The bound shown beside the amended results is the registered events' bound: a real stop that amended rule (a) loses is not counted in it.
 - **A trip that served the same stop twice** would be counted twice, because events are matched by trip and stop. No Route 1 or 52 trip does in any of the 14 timetables; the run stops if one ever does.
 - **If the run stops before both arms are written,** nothing in its folder is read or quoted. The folder is renamed, kept and logged with the reason, and the run starts again from the beginning at the same tag.
 - **After the run,** `compare_runs.py` lists every figure that differs between run 1 and run 2. The cause of each is filled in by hand.
+
+## Route 52's daily chart: choices fixed on 2026-12-17, before monitoring
+
+Amendment R3 replaces Route 52's registered daily chart, whose limits (−10.7% and 107.2%) no day could cross. The new chart is in `bell_daily_chart.py`. No file behind the published first read changed, and Route 1 keeps its registered chart.
+
+**What had been seen.** All baseline results, as amendment R3 says. No value of this chart had been calculated for any school day after December 10.
+
+**Check.** On the 28 baseline mornings the code gives the figures in the amendment: a mean of 46.9% beside the registered 48.3%, November 24 at 28.2% beside 66.3%, no other day changed, a lowest level of 39.1%, and no signal. `tests/test_daily_chart.py` repeats this from the published daily shares.
+
+**Not in this repository.** The simulations behind amendment R3's false-alarm rate and its days-to-signal figures (its section 5) are not published here yet. The chart itself doesn't use them.
+
+| # | Where | Amendment R3's text | Choice in the code |
+|---|---|---|---|
+| IC-22 | The same trips | "the same nine morning-window trips run within 2 minutes of their baseline times" | the same number of trips in each direction, serving the same stops in the same order, with every scheduled arrival within 2.0 minutes of its time on October 26. Whole trips are compared, also the visits outside the window |
+| IC-23 | When the trips are checked | "the limit carries over only if …" | on the first school day of every timetable file, so a corrected file is checked too. If the trips differ, the chart stops and stays stopped until a new dated amendment. Every day's own result (`same_trips`) is printed |
+| IC-24 | A new timetable | "Z restarts at 48.26%" | a new season's timetable, by its first and last day (`TIMETABLES` in the code), not by the season's name inside MBTA's file, which can change weeks before the timetable does. A corrected file within a season does not restart the level. A date with no timetable listed stops the program |
+
+**Other fixed details**
+- **Visits** are those scheduled from 06:15 up to, and not including, 09:15, as in the registered chart. An absent trip counts only its visits inside the window.
+- **A confirmed-absent trip** is found by the same code as E5 (`Presence.status`).
+- **The level** is not rounded before it is compared with 30.0.

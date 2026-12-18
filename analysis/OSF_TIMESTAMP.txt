@@ -5,3 +5,5 @@ OSF's page banner says "This update was made on Nov 24, 2026": that is the date 
 Recorded from the OSF API (registration wst5p, its schema responses), 2026-12-14.
 Amendment R2: filed 2026-12-17T03:19:53Z, OSF update 6b2352dd585ce0031d21fc33
 The same update holds the trip lists for the winter timetable. Recorded from the OSF API.
+Amendment R3: filed 2026-12-17T20:28:38Z, OSF update 6b2445a7c47dda346b95dea8
+It replaces Route 52's daily chart for monitoring and changes no baseline result. Recorded from the OSF API.
